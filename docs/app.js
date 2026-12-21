@@ -4,12 +4,24 @@ const PEN = 2;
 const LITTER_KEY = "felines-1-litter";
 const LITTER_MAX = 24;
 const TABBY = [226, 138, 58];
+const OUT = 512;
+const FIT_BELOW = 0.6;
+const FIT_FILL = 0.78;
+const FIT_MAX = 4;
+const PLANS = {
+  quick: { steps: 8, guidance: 2.5, interval: 0.3 },
+  careful: { steps: 16, guidance: 2.5, interval: 0.3 },
+};
+const SLOW_QUICK = { steps: 6, guidance: 2.5, interval: 0.3 };
 
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
 const ink = $("ink");
 const pixels = $("pixels");
 const pctx = pixels.getContext("2d");
+const gen = document.createElement("canvas");
+gen.width = gen.height = SIZE;
+const gctx = gen.getContext("2d");
 const ictx = ink.getContext("2d");
 const go = $("go");
 const back = $("back");
@@ -33,6 +45,8 @@ let lastCat = null;
 let runId = 0;
 let activeRun = 0;
 let careTouched = false;
+let frame = { k: 1, cx: 0.5, cy: 0.5 };
+let msPerEval = 0;
 
 /* ---------- the static: the model's starting point, as the page's ground ---------- */
 
@@ -169,7 +183,9 @@ function paintGlow() {
     img.data[i * 4 + 2] = 255 + (TABBY[2] - 255) * a;
     img.data[i * 4 + 3] = 255;
   }
-  pctx.putImageData(img, 0, 0);
+  gctx.putImageData(img, 0, 0);
+  pctx.imageSmoothingEnabled = false;
+  pctx.drawImage(gen, 0, 0, OUT, OUT);
 }
 
 let glowQueued = false;
@@ -180,6 +196,96 @@ function queueGlow() {
     glowQueued = false;
     if (mode === "draw") paintGlow();
   });
+}
+
+/* ---------- small drawings: generate big, then place the cat where it was drawn ---------- */
+
+function framing(list) {
+  const pts = list.flat();
+  if (!pts.length) return { k: 1, cx: 0.5, cy: 0.5 };
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const [x, y] of pts) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const side = Math.max(x1 - x0, y1 - y0, 1 / SIZE);
+  if (side >= FIT_BELOW) return { k: 1, cx: 0.5, cy: 0.5 };
+  return { k: Math.min(FIT_MAX, FIT_FILL / side), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+}
+
+function framed(list, f) {
+  if (f.k === 1) return list;
+  return list.map((s) => s.map(([x, y]) => [0.5 + (x - f.cx) * f.k, 0.5 + (y - f.cy) * f.k]));
+}
+
+/* ---------- turning the model's 128 px frame into the picture ---------- */
+
+function whiten(d) {
+  for (let i = 0; i < d.length; i += 4) {
+    const m = Math.min(d[i], d[i + 1], d[i + 2]);
+    const w = Math.min(1, Math.max(0, (m - 218) / 22));
+    if (w > 0) for (let c = 0; c < 3; c++) d[i + c] += (255 - d[i + c]) * w;
+  }
+}
+
+function feather(d, f) {
+  if (f.k === 1) return;
+  const edge = SIZE * 0.08;
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++) {
+      const e = Math.min(x + 0.5, y + 0.5, SIZE - x - 0.5, SIZE - y - 0.5);
+      if (e >= edge) continue;
+      const w = 1 - e / edge;
+      const i = (y * SIZE + x) * 4;
+      for (let c = 0; c < 3; c++) d[i + c] += (255 - d[i + c]) * w;
+    }
+}
+
+function blurPass(src, dst, w, h, r, horizontal) {
+  const n = 2 * r + 1;
+  for (let a = 0; a < (horizontal ? h : w); a++) {
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let b = -r; b <= r; b++) {
+        const q = Math.min((horizontal ? w : h) - 1, Math.max(0, b));
+        sum += src[(horizontal ? a * w + q : q * w + a) * 4 + c];
+      }
+      for (let b = 0; b < (horizontal ? w : h); b++) {
+        dst[(horizontal ? a * w + b : b * w + a) * 4 + c] = sum / n;
+        const out = Math.max(0, b - r);
+        const inn = Math.min((horizontal ? w : h) - 1, b + r + 1);
+        sum += src[(horizontal ? a * w + inn : inn * w + a) * 4 + c] - src[(horizontal ? a * w + out : out * w + a) * 4 + c];
+      }
+    }
+  }
+}
+
+function sharpen(ctx, amount, r) {
+  const img = ctx.getImageData(0, 0, OUT, OUT);
+  const d = img.data;
+  const a = new Float32Array(d.length);
+  const b = new Float32Array(d.length);
+  blurPass(d, a, OUT, OUT, r, true);
+  blurPass(a, b, OUT, OUT, r, false);
+  blurPass(b, a, OUT, OUT, r, true);
+  blurPass(a, b, OUT, OUT, r, false);
+  for (let i = 0; i < d.length; i += 4)
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c] + amount * (d[i + c] - b[i + c]);
+  ctx.putImageData(img, 0, 0);
+}
+
+function paintFrame(rgba, f, { final = false, smooth = true } = {}) {
+  const d = new Uint8ClampedArray(rgba);
+  if (final) whiten(d);
+  feather(d, f);
+  gctx.putImageData(new ImageData(d, SIZE, SIZE), 0, 0);
+  const side = OUT / f.k;
+  pctx.fillStyle = "#fff";
+  pctx.fillRect(0, 0, OUT, OUT);
+  pctx.imageSmoothingEnabled = smooth;
+  pctx.imageSmoothingQuality = "high";
+  pctx.drawImage(gen, f.cx * OUT - side / 2, f.cy * OUT - side / 2, side, side);
+  if (final) sharpen(pctx, 0.6, 2);
 }
 
 /* ---------- drawing ---------- */
@@ -432,14 +538,27 @@ worker.onmessage = (e) => {
       say(m.total ? `Downloading Felines-1: ${mb(m.loaded)} of ${mb(m.total)} MB. You can keep drawing.` : `Downloading Felines-1: ${mb(m.loaded)} MB.`);
     else if (m.phase === "cache") say("Loading Felines-1 from this browser…");
     else if (m.phase === "compile") say("Preparing it for your device…");
+    else if (m.phase === "compare") say("Your graphics chip is slow here, so it is also trying your processor…");
   } else if (m.type === "ready") {
     modelState = "ready";
     backend = m.backend;
-    if (backend === "wasm" && !careTouched) document.querySelector('input[name="care"][value="12"]').checked = true;
+    msPerEval = m.msPerEval;
+    if (estimate(PLANS.quick) > 120) PLANS.quick = SLOW_QUICK;
+    const quick = estimate(PLANS.quick);
+    const careful = estimate(PLANS.careful);
+    if (!careTouched) document.querySelector(`input[name="care"][value="${careful > 75 ? "quick" : "careful"}"]`).checked = true;
+    $("t-quick").textContent = `${PLANS.quick.steps} steps, about ${duration(quick)}`;
+    $("t-careful").textContent = `${PLANS.careful.steps} steps, about ${duration(careful)}`;
+    $("device").textContent =
+      backend === "webgpu"
+        ? `Running on the graphics card · ${(msPerEval / 1000).toFixed(2)} s per model call`
+        : `Running on the processor · ${m.threads} ${m.threads === 1 ? "core" : "cores"}${m.isolated ? "" : " (multi-core not available here)"} · ${(msPerEval / 1000).toFixed(2)} s per model call`;
     say(
       backend === "webgpu"
         ? "Ready, running on your graphics card."
-        : "Ready, running on your processor because this browser has no WebGPU. Expect about 2 minutes per cat with Quick, 4 to 5 with Careful."
+        : quick > 150
+          ? `Ready, but this device is slow: even a Quick cat takes about ${duration(quick)}, and the device may get warm.`
+          : "Ready, running on your processor."
     );
     if (waitingToRun) {
       waitingToRun = false;
@@ -447,13 +566,13 @@ worker.onmessage = (e) => {
     }
     updateButtons();
   } else if (m.type === "step" && m.id === activeRun) {
-    showRGBA(m.rgba);
+    paintFrame(m.rgba, frame, { smooth: m.t < 0.5 });
     $("t-val").textContent = m.t.toFixed(2);
     $("step-val").textContent = m.i;
     $("step-max").textContent = m.n;
   } else if (m.type === "done" && m.id === activeRun) {
-    showRGBA(m.rgba);
-    lastCat = { png: pixels.toDataURL("image/png"), strokes: strokes.slice() };
+    paintFrame(m.rgba, frame, { final: true });
+    lastCat = { png: thumbnail(), strokes: strokes.slice() };
     addToLitter(lastCat);
     setMode("result");
     say(`Done in ${(m.ms / 1000).toFixed(1)} s. Ask for another, or change how closely it follows.`);
@@ -480,21 +599,49 @@ worker.onmessage = (e) => {
   }
 };
 
-function showRGBA(rgba) {
-  pctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), SIZE, SIZE), 0, 0);
+function thumbnail() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.imageSmoothingQuality = "high";
+  x.drawImage(pixels, 0, 0, 256, 256);
+  return c.toDataURL("image/jpeg", 0.88);
+}
+
+function evalCost(t, plan) {
+  return t < 0.95 && t >= plan.interval && plan.guidance !== 1 ? 1 : 0.55;
+}
+
+function estimate(plan) {
+  let cost = 0;
+  for (let i = 0; i < plan.steps; i++) {
+    const u = 1 - i / plan.steps;
+    const v = 1 - (i + 1) / plan.steps;
+    const a = (1.5 * u) / (1 + 0.5 * u);
+    const b = (1.5 * v) / (1 + 0.5 * v);
+    cost += evalCost(a, plan) + (b > 0 ? evalCost(b, plan) : 0);
+  }
+  return (cost * msPerEval * 1.1) / 1000;
+}
+
+function duration(sec) {
+  if (sec < 60) return `${Math.max(1, Math.round(sec))} s`;
+  const min = Math.round(sec / 30) / 2;
+  return `${min} ${min === 1 ? "minute" : "minutes"}`;
 }
 
 function care() {
-  return Number(document.querySelector('input[name="care"]:checked').value);
+  return PLANS[document.querySelector('input[name="care"]:checked').value];
 }
 document.querySelectorAll('input[name="care"]').forEach((r) => r.addEventListener("change", () => (careTouched = true)));
 
 function start() {
-  const { sketch } = buildSketch();
+  frame = framing(strokes);
+  const { sketch } = buildSketch(framed(strokes, frame));
   activeRun = ++runId;
-  const steps = care();
+  const plan = care();
   setMode("running");
-  $("step-max").textContent = steps;
+  $("step-max").textContent = plan.steps;
   say(strokes.length ? "Turning your lines into a cat…" : "Nothing drawn, so it picks a cat of its own…");
   worker.postMessage(
     {
@@ -502,8 +649,9 @@ function start() {
       id: activeRun,
       sketch,
       loose: 1 - Number(follow.value) / 100,
-      steps,
-      guidance: 2,
+      steps: plan.steps,
+      guidance: plan.guidance,
+      interval: plan.interval,
       seed: (Math.random() * 2 ** 32) >>> 0,
     },
     [sketch.buffer]
@@ -542,12 +690,7 @@ $("lines").addEventListener("click", () => {
 
 $("save").addEventListener("click", () => {
   if (!lastCat) return;
-  const big = document.createElement("canvas");
-  big.width = big.height = 512;
-  const b = big.getContext("2d");
-  b.imageSmoothingEnabled = false;
-  b.drawImage(pixels, 0, 0, 512, 512);
-  big.toBlob((blob) => {
+  pixels.toBlob((blob) => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "felines-1-cat.png";
@@ -631,7 +774,11 @@ function openCat(cat) {
     remember();
     strokes = cat.strokes;
     lastCat = cat;
-    pctx.drawImage(img, 0, 0);
+    pctx.fillStyle = "#fff";
+    pctx.fillRect(0, 0, OUT, OUT);
+    pctx.imageSmoothingEnabled = true;
+    pctx.imageSmoothingQuality = "high";
+    pctx.drawImage(img, 0, 0, OUT, OUT);
     setMode("result");
     say("An earlier cat, with the drawing it came from.");
     stage.scrollIntoView({ block: "nearest", behavior: reduceMotion.matches ? "auto" : "smooth" });

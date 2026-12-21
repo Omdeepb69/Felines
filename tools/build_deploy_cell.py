@@ -1,11 +1,8 @@
-"""Builds deploy_site_cell.py: one Kaggle cell holding the website and the ONNX exporter."""
+"""Builds kaggle/prepare_browser_model_cell.py: one Kaggle cell holding the ONNX exporter."""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-site = {n: (root / "docs" / n).read_text() for n in ("index.html", "style.css", "app.js", "worker.js", "doodles.json")}
 exporter = (root / "tools" / "export_onnx.py").read_text()
-for name, text in list(site.items()) + [("export_onnx.py", exporter)]:
-    assert "'''" not in text and not text.endswith("\\"), name
-files = "\n".join(f"    {n!r}: r'''{t}''',\n" for n, t in site.items())
+assert "'''" not in exporter and not exporter.endswith("\\")
 cell = f'''# ============ PREPARE FELINES-1 FOR THE BROWSER (and optionally publish a website Space) ============
 # Run in a NEW cell after the Hugging Face push cell has published Felines-1.
 # Needs the HF_TOKEN_WRITE secret and Internet. It:
@@ -58,18 +55,25 @@ export_onnx(net, onnx_path, weights="int8")
 err = check_onnx(net, onnx_path, tol=0.1)
 print(f"model.onnx: {{os.path.getsize(onnx_path) / 1e6:.0f}} MB, matches PyTorch (relative error {{err:.5f}})")
 
-# ---- 3. the website ----
-SITE = {{
-{files}}}
+# ---- 3. the website (only for a Hugging Face Space; GitHub Pages serves it already) ----
 model_url = f"https://huggingface.co/{{repo}}/resolve/main/model.onnx"
 site_dir = f"{{WORK}}/{{SPACE_NAME}}-site"
-os.makedirs(site_dir, exist_ok=True)
-for name, text in SITE.items():
-    if name == "index.html":
-        text = re.sub(r'(<meta name="felines-model" content=")[^"]*(")', lambda m: m.group(1) + model_url + m.group(2), text)
-        assert model_url in text
-    open(f"{{site_dir}}/{{name}}", "w").write(text)
-open(f"{{site_dir}}/README.md", "w").write(f"""---
+if MAKE_SPACE:
+    import io, shutil, tarfile, urllib.request
+    shutil.rmtree(site_dir, ignore_errors=True)
+    data = urllib.request.urlopen("https://github.com/Omdeepb69/Felines/archive/refs/heads/main.tar.gz", timeout=300).read()
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        for m in tar.getmembers():
+            parts = m.name.split("/", 2)
+            if m.isfile() and len(parts) == 3 and parts[1] == "docs":
+                dest = os.path.join(site_dir, parts[2])
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                open(dest, "wb").write(tar.extractfile(m).read())
+    index = open(f"{{site_dir}}/index.html").read()
+    index = re.sub(r'(<meta name="felines-model" content=")[^"]*(")', lambda m: m.group(1) + model_url + m.group(2), index)
+    assert model_url in index
+    open(f"{{site_dir}}/index.html", "w").write(index)
+    open(f"{{site_dir}}/README.md", "w").write(f"""---
 title: Felines-1
 emoji: 🐈
 colorFrom: gray
@@ -86,7 +90,7 @@ models:
 Draw anything and [Felines-1](https://huggingface.co/{{repo}}) turns it into a cat. The model runs
 in the visitor's own browser with ONNX Runtime Web (WebGPU, or the processor when WebGPU is missing).
 """)
-print("Website built in", site_dir, sorted(os.listdir(site_dir)))
+    print("Website built in", site_dir, sorted(os.listdir(site_dir)))
 
 # ---- 4. publish ----
 if PUBLISH:

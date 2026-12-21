@@ -255,7 +255,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   outline-offset: 4px;
 }
 .stage canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
-#pixels { image-rendering: pixelated; }
+#pixels { image-rendering: auto; }
 #ink { cursor: crosshair; }
 .stage[data-mode="result"] #ink,
 .stage[data-mode="running"] #ink { cursor: default; }
@@ -378,3 +378,6 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   .clear { border: 1px solid CanvasText; }
   .tool[aria-pressed="true"] { outline: 2px solid Highlight; }
 }
+
+.device { margin: 0; font-size: 0.8125rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.device:empty { display: none; }

@@ -10,8 +10,9 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23171310%22/%3E%3Cpath d=%22M8 25V9l6 6h4l6-6v16%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%222.6%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+  <link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
   <link rel="stylesheet" href="style.css">
+  <script src="coi.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -41,8 +42,8 @@
         <fieldset class="field">
           <legend>Care</legend>
           <div class="segmented">
-            <label><input type="radio" name="care" value="12"> <span>Quick<small>12 steps</small></span></label>
-            <label><input type="radio" name="care" value="30" checked> <span>Careful<small>30 steps</small></span></label>
+            <label><input type="radio" name="care" value="quick"> <span>Quick<small id="t-quick">8 steps</small></span></label>
+            <label><input type="radio" name="care" value="careful" checked> <span>Careful<small id="t-careful">16 steps</small></span></label>
           </div>
         </fieldset>
 
@@ -51,16 +52,17 @@
           <button id="back" class="secondary" type="button" hidden>Back to my drawing</button>
         </div>
         <p id="status" class="status" role="status" aria-live="polite">Draw on the white square, or start from someone's doodle.</p>
+        <p id="device" class="device"></p>
       </div>
     </section>
 
     <section class="stage-wrap" aria-label="Drawing">
       <div class="stage clear" id="stage" tabindex="-1">
-        <canvas id="pixels" width="128" height="128" aria-hidden="true"></canvas>
+        <canvas id="pixels" width="512" height="512" aria-hidden="true"></canvas>
         <canvas id="ink" aria-label="Drawing area. Draw with a mouse, pen or finger." role="img"></canvas>
         <div class="readout" id="readout" hidden>
           <span><b id="t-val">1.00</b> noise left</span>
-          <span>step <b id="step-val">0</b> of <b id="step-max">30</b></span>
+          <span>step <b id="step-val">0</b> of <b id="step-max">16</b></span>
         </div>
       </div>
 

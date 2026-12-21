@@ -17,14 +17,21 @@ cat condenses out of noise along your lines.
   made wobbly, gappy and messy so the model learns to treat any drawing as a hint.
 - **In the browser:** the model is exported to ONNX with 8-bit weights (about 58 MB, one scale per
   output channel, unpacked to 32-bit while loading) and run with ONNX Runtime Web, on the
-  graphics card through WebGPU when available, otherwise on the processor. Sampling is 12 or 30
-  Heun steps with guidance on the sketch, shown live.
+  graphics card through WebGPU when available, otherwise on the processor. Sampling is 8 or 16
+  Heun steps (6 on slow devices), with guidance on the sketch only in the noisy part of the run, so
+  later steps cost half. The page times one model call when it starts and shows honest estimates.
+- **Small drawings:** the drawing is enlarged to fill the model's 128×128 frame, the cat is made at
+  that size, then scaled back into the spot and size you drew. A tiny sketch gets a detailed tiny cat.
+- **Display:** the 128 px result is cleaned (near-white turned white), scaled up smoothly to 512 px
+  and lightly sharpened.
+- **Multi-core:** `sw.js` adds the cross-origin isolation headers GitHub Pages cannot send, so ONNX
+  Runtime can use up to 4 processor cores. ONNX Runtime Web is served from `docs/ort/` for this.
 
 ## What's in this repo
 
 | Path | What it is |
 |---|---|
-| `docs/` | The website (served by GitHub Pages) |
+| `docs/` | The website (served by GitHub Pages), with ONNX Runtime Web 1.31.1 in `docs/ort/` (MIT, Microsoft) |
 | `kaggle/sketch2cat.py` | One-cell Kaggle training script (also as `.ipynb`) |
 | `kaggle/test_cell.py` | Cell that tests a trained model on real doodles |
 | `kaggle/push_to_hf_cell.py` | Cell that publishes the model and its model card to Hugging Face |
@@ -32,7 +39,7 @@ cat condenses out of noise along your lines.
 | `kaggle/stage1_doodle_cats.py` | The earlier, simpler doodle-cat model (also as `.ipynb`) |
 | `tools/export_onnx.py` | The ONNX exporter (weights stored as int8 or fp16, maths in fp32) |
 | `tools/compare_weights.py` | Makes the same cats with the int8 and fp16 exports and measures the difference |
-| `tools/build_deploy_cell.py` | Rebuilds `kaggle/prepare_browser_model_cell.py` from `docs/` and the exporter |
+| `tools/build_deploy_cell.py` | Rebuilds `kaggle/prepare_browser_model_cell.py` around the exporter |
 
 ## Running the website locally
 
@@ -43,7 +50,8 @@ processor path.
 ## Limits
 
 128×128 output, faces better than full bodies, and it only knows cats. On a processor without
-WebGPU a cat takes about 2 minutes with Quick.
+WebGPU, a Quick cat took about 30 seconds on a desktop processor in testing; phones are slower, and the page
+shows its own estimate once the model is ready.
 
 ## Credits and licence
 
