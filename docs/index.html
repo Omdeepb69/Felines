@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Felines-1 · draw anything, get a cat</title>
+  <meta name="description" content="Draw anything and a small diffusion model, running in your own browser, turns it into a cat.">
+  <meta name="felines-model" content="https://huggingface.co/omdeep22/Felines-1/resolve/main/model.onnx">
+  <meta name="theme-color" content="#7d7b78">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23171310%22/%3E%3Cpath d=%22M8 25V9l6 6h4l6-6v16%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%222.6%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <canvas id="static" aria-hidden="true"></canvas>
+  <a class="skip" href="#stage">Skip to the drawing</a>
+
+  <header class="top">
+    <span class="mark">Felines-1</span>
+    <a class="plain" id="card-link" href="#">Model card</a>
+  </header>
+
+  <main class="layout">
+    <section class="say" aria-labelledby="title">
+      <h1 id="title" class="clear">
+        <span class="line">Draw</span>
+        <span class="line">anything.</span>
+        <span class="small">It only knows cats.</span>
+      </h1>
+
+      <div class="clear panel controls">
+        <div class="field">
+          <label for="follow">How closely should it follow your lines?</label>
+          <input id="follow" type="range" min="0" max="100" value="70" step="5" aria-describedby="follow-ends">
+          <div class="ends" id="follow-ends"><span>Loosely</span><span>Closely</span></div>
+        </div>
+
+        <fieldset class="field">
+          <legend>Care</legend>
+          <div class="segmented">
+            <label><input type="radio" name="care" value="12"> <span>Quick<small>12 steps</small></span></label>
+            <label><input type="radio" name="care" value="30" checked> <span>Careful<small>30 steps</small></span></label>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button id="go" class="primary" type="button">Make it a cat</button>
+          <button id="back" class="secondary" type="button" hidden>Back to my drawing</button>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite">Draw on the white square, or start from someone's doodle.</p>
+      </div>
+    </section>
+
+    <section class="stage-wrap" aria-label="Drawing">
+      <div class="stage clear" id="stage" tabindex="-1">
+        <canvas id="pixels" width="128" height="128" aria-hidden="true"></canvas>
+        <canvas id="ink" aria-label="Drawing area. Draw with a mouse, pen or finger." role="img"></canvas>
+        <div class="readout" id="readout" hidden>
+          <span><b id="t-val">1.00</b> noise left</span>
+          <span>step <b id="step-val">0</b> of <b id="step-max">30</b></span>
+        </div>
+      </div>
+
+      <div class="clear panel tools" role="toolbar" aria-label="Drawing tools">
+        <div class="group">
+          <button type="button" class="tool" id="pen" aria-pressed="true">Pen</button>
+          <button type="button" class="tool" id="erase" aria-pressed="false">Eraser</button>
+          <button type="button" class="tool" id="undo">Undo</button>
+          <button type="button" class="tool" id="clear">Clear</button>
+        </div>
+        <div class="group result-only" hidden>
+          <button type="button" class="tool" id="lines" aria-pressed="false">Show my lines</button>
+          <button type="button" class="tool" id="save">Save PNG</button>
+        </div>
+      </div>
+
+      <div class="clear panel doodles">
+        <p class="label" id="doodle-label">Start from someone's doodle</p>
+        <div class="chips" role="group" aria-labelledby="doodle-label" id="chips"></div>
+        <p class="note">The rings that spread from your lines are what Felines-1 reads: how far each of its 128 × 128 pixels is from your nearest stroke.</p>
+      </div>
+    </section>
+
+    <section class="litter clear panel" aria-labelledby="litter-title">
+      <h2 id="litter-title">Your litter</h2>
+      <p class="empty" id="litter-empty">Cats you make stay here, in this browser.</p>
+      <ol class="cats" id="cats"></ol>
+    </section>
+  </main>
+
+  <footer class="clear panel foot">
+    <p>Felines-1 runs on your own device. The model, about 113&nbsp;MB, downloads once and stays in your browser; your drawings never leave this page.</p>
+    <p>Trained from scratch on cat photos from AFHQ, Oxford-IIIT Pet and Microsoft Cats vs Dogs. Example doodles from <a href="https://github.com/googlecreativelab/quickdraw-dataset">Quick, Draw!</a> by Google, CC BY 4.0. Model licence CC BY-NC 4.0.</p>
+  </footer>
+</body>
+</html>
