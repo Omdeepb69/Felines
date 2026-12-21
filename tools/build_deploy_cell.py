@@ -9,7 +9,7 @@ files = "\n".join(f"    {n!r}: r'''{t}''',\n" for n, t in site.items())
 cell = f'''# ============ PREPARE FELINES-1 FOR THE BROWSER (and optionally publish a website Space) ============
 # Run in a NEW cell after the Hugging Face push cell has published Felines-1.
 # Needs the HF_TOKEN_WRITE secret and Internet. It:
-#   1. converts the published model to ONNX (the format browsers can run) and checks it,
+#   1. converts the published model to ONNX with 8-bit weights (about 58 MB) and checks it,
 #   2. uploads model.onnx to your Felines-1 model repo,
 #   3. if MAKE_SPACE is True, also publishes the website as a public Hugging Face Space.
 # The main website is hosted on GitHub Pages: https://omdeepb69.github.io/Felines/
@@ -54,8 +54,8 @@ print("Loaded Felines-1 from", src or repo)
 EXPORTER = r\'\'\'{exporter}\'\'\'
 exec(EXPORTER)
 onnx_path = f"{{WORK}}/model.onnx"
-export_onnx(net, onnx_path)
-err = check_onnx(net, onnx_path)
+export_onnx(net, onnx_path, weights="int8")
+err = check_onnx(net, onnx_path, tol=0.1)
 print(f"model.onnx: {{os.path.getsize(onnx_path) / 1e6:.0f}} MB, matches PyTorch (relative error {{err:.5f}})")
 
 # ---- 3. the website ----

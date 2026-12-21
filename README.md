@@ -15,7 +15,8 @@ cat condenses out of noise along your lines.
 - **Data:** cat photos from AFHQ, Oxford-IIIT Pet and Microsoft Cats vs Dogs, each cut out onto
   white. Human-like training sketches are generated from each cat's outline and inner edges, then
   made wobbly, gappy and messy so the model learns to treat any drawing as a hint.
-- **In the browser:** the model is exported to ONNX and run with ONNX Runtime Web, on the
+- **In the browser:** the model is exported to ONNX with 8-bit weights (about 58 MB, one scale per
+  output channel, unpacked to 32-bit while loading) and run with ONNX Runtime Web, on the
   graphics card through WebGPU when available, otherwise on the processor. Sampling is 12 or 30
   Heun steps with guidance on the sketch, shown live.
 
@@ -29,7 +30,8 @@ cat condenses out of noise along your lines.
 | `kaggle/push_to_hf_cell.py` | Cell that publishes the model and its model card to Hugging Face |
 | `kaggle/prepare_browser_model_cell.py` | Cell that exports `model.onnx` for the website and uploads it |
 | `kaggle/stage1_doodle_cats.py` | The earlier, simpler doodle-cat model (also as `.ipynb`) |
-| `tools/export_onnx.py` | The ONNX exporter (weights stored in fp16, maths in fp32) |
+| `tools/export_onnx.py` | The ONNX exporter (weights stored as int8 or fp16, maths in fp32) |
+| `tools/compare_weights.py` | Makes the same cats with the int8 and fp16 exports and measures the difference |
 | `tools/build_deploy_cell.py` | Rebuilds `kaggle/prepare_browser_model_cell.py` from `docs/` and the exporter |
 
 ## Running the website locally

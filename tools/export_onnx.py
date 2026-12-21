@@ -27,8 +27,11 @@ class _Exportable(torch.nn.Module):
         return n.out(torch.nn.functional.silu(n.outn(h)))
 
 
-def export_onnx(net, path, opset=17):
-    """Export SketchUNet to ONNX: fp32 maths, weights stored as fp16 (half the download)."""
+def export_onnx(net, path, opset=17, weights="fp16"):
+    """Export SketchUNet to ONNX with fp32 maths. weights="fp16" halves the download;
+    weights="int8" stores conv and linear weights as int8 with one scale per output channel
+    (about a quarter of fp32) and dequantizes them inside the graph."""
+    assert weights in ("fp16", "int8")
     net = _Exportable(net.float().cpu().eval()).eval()
     x = torch.randn(2, 3, 128, 128)
     t = torch.tensor([0.7, 0.7])
@@ -44,7 +47,16 @@ def export_onnx(net, path, opset=17):
     g = m.graph
     casts, keep = [], []
     for init in g.initializer:
-        if init.data_type == TensorProto.FLOAT and np.prod(init.dims) >= 256:
+        if weights == "int8" and init.data_type == TensorProto.FLOAT and len(init.dims) >= 2 and np.prod(init.dims) >= 4096:
+            w = numpy_helper.to_array(init)
+            scale = np.abs(w.reshape(w.shape[0], -1)).max(1) / 127.0
+            scale = np.where(scale == 0, 1.0, scale).astype(np.float32)
+            q = np.clip(np.round(w / scale.reshape(-1, *([1] * (w.ndim - 1)))), -127, 127).astype(np.int8)
+            keep += [numpy_helper.from_array(q, init.name + "__q"), numpy_helper.from_array(scale, init.name + "__s"),
+                     numpy_helper.from_array(np.zeros_like(q, shape=(w.shape[0],)), init.name + "__z")]
+            casts.append(helper.make_node("DequantizeLinear", [init.name + "__q", init.name + "__s", init.name + "__z"],
+                                          [init.name], axis=0, name=init.name + "__dq"))
+        elif init.data_type == TensorProto.FLOAT and np.prod(init.dims) >= 256:
             arr = numpy_helper.to_array(init).astype(np.float16)
             h = numpy_helper.from_array(arr, init.name + "__f16")
             keep.append(h)
