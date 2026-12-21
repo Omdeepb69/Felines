@@ -47,7 +47,8 @@ WebGPU a cat takes about 2 minutes with Quick.
 
 ## Credits and licence
 
-The Felines-1 weights are licensed CC BY-NC 4.0 (non-commercial), because the training data
+The code in this repository is MIT licensed (see `LICENSE`). The model weights are not covered
+by it: the Felines-1 weights are licensed CC BY-NC 4.0 (non-commercial), because the training data
 includes AFHQ (CC BY-NC 4.0) and Microsoft Cats vs Dogs (no stated licence). Oxford-IIIT Pet is
 CC BY-SA 4.0. Example doodles are from [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset)
 by Google, CC BY 4.0. A pretrained torchvision DeepLabV3 model was used only to cut cats out of
